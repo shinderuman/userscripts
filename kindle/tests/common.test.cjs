@@ -286,7 +286,8 @@ test('発売日は登録情報から解析し、期間限定無料の終了日�
 });
 
 test('セール判定はポイント・還元率・紙価格差の閾値と価格上限を維持する', () => {
-    const { evaluateSaleConditions } = loadCommon();
+    const { evaluateSaleConditions, COMMON_CONFIG } = loadCommon();
+    const { POINT_THRESHOLD, POINTS_RATE_THRESHOLD } = COMMON_CONFIG;
     const book = {
         title: '本',
         points: 0,
@@ -295,16 +296,36 @@ test('セール判定はポイント・還元率・紙価格差の閾値と価�
         hasCoupon: false
     };
     assert.equal(evaluateSaleConditions(book), null);
-    assert.match(
-        evaluateSaleConditions({ ...book, points: 171, kindlePrice: 1000 }),
-        /ポイント 171pt/
+    assert.equal(
+        evaluateSaleConditions({
+            ...book,
+            points: POINT_THRESHOLD,
+            kindlePrice: 1000
+        }),
+        `✅ポイント ${POINT_THRESHOLD}pt`
     );
-    assert.match(evaluateSaleConditions({ ...book, points: 120 }), /20\.00%/);
-    assert.match(
-        evaluateSaleConditions({ ...book, paperPrice: 771 }),
-        /価格差 171円/
+    assert.equal(
+        evaluateSaleConditions({
+            ...book,
+            points: POINTS_RATE_THRESHOLD,
+            kindlePrice: 100
+        }),
+        `✅ポイント還元 ${POINTS_RATE_THRESHOLD.toFixed(2)}%`
     );
-    assert.equal(evaluateSaleConditions({ ...book, paperPrice: 770 }), null);
+    assert.equal(
+        evaluateSaleConditions({
+            ...book,
+            paperPrice: book.kindlePrice + POINT_THRESHOLD
+        }),
+        `✅価格差 ${POINT_THRESHOLD}円`
+    );
+    assert.equal(
+        evaluateSaleConditions({
+            ...book,
+            paperPrice: book.kindlePrice + POINT_THRESHOLD - 1
+        }),
+        null
+    );
     assert.equal(evaluateSaleConditions({ ...book, paperPrice: 1800 }), null);
     assert.equal(
         evaluateSaleConditions({
@@ -322,7 +343,7 @@ test('セール判定はポイント・還元率・紙価格差の閾値と価�
 });
 
 test('シリーズ判定はDOMなしでポイント・平均価格・クーポンを評価する', () => {
-    const { evaluateSeriesSaleConditions } = loadCommon();
+    const { evaluateSeriesSaleConditions, COMMON_CONFIG } = loadCommon();
     const info = {
         bookCount: 2,
         seriesPrice: 700,
@@ -335,13 +356,13 @@ test('シリーズ判定はDOMなしでポイント・平均価格・クーポ�
         evaluateSeriesSaleConditions({ ...info, seriesPrice: 701 }),
         null
     );
-    assert.match(
+    assert.equal(
         evaluateSeriesSaleConditions({
             ...info,
             seriesPrice: 1000,
-            seriesPoints: 171
+            seriesPoints: COMMON_CONFIG.POINT_THRESHOLD
         }),
-        /171pt/
+        `✅シリーズのポイントが ${COMMON_CONFIG.POINT_THRESHOLD}pt です。`
     );
     assert.match(
         evaluateSeriesSaleConditions({
@@ -446,57 +467,32 @@ test('バッジの期限は現在時刻を指定して境界と未記録を検�
     assert.equal(isBadgeExpired(undefined, 300000, 301000), false);
 });
 
-test('共通バッチ処理は並列数・バッチ間隔・入力順を維持し、最終バッチ後は待機しない', async () => {
-    const timers = [];
-    const common = loadCommon({
-        setTimeout(resolve, delay) {
-            timers.push({ resolve, delay });
-        }
-    });
-    const pending = [];
-    const started = [];
-    const result = common.processBatch(
-        [1, 2, 3, 4, 5],
-        (item) => {
-            started.push(item);
-            return new Promise((resolve) =>
-                pending.push(() => resolve(item * 2))
-            );
-        },
-        { CONCURRENT_REQUESTS: 2, REQUEST_DELAY: 1000 }
+test('共通の並列処理は20件まで開始し、完了した枠をすぐ補充して結果を入力順で返す', async () => {
+    const { processConcurrently } = loadCommon();
+    const items = Array.from({ length: 22 }, (_, index) => index + 1);
+    const pending = new Map();
+    const result = processConcurrently(
+        items,
+        (item) =>
+            new Promise((resolve) =>
+                pending.set(item, () => {
+                    pending.delete(item);
+                    resolve(item * 2);
+                })
+            )
     );
-    assert.deepEqual(started, [1, 2]);
-    pending.pop()();
+
+    assert.deepEqual([...pending.keys()], items.slice(0, 20));
+    pending.get(20)();
     await flush();
-    assert.equal(
-        timers.length,
-        0,
-        '同じバッチの全件が完了するまで次に進まない'
-    );
-    pending.pop()();
+    assert.deepEqual([...pending.keys()], [...items.slice(0, 19), 21]);
+    pending.get(21)();
     await flush();
-    assert.deepEqual(started, [1, 2]);
-    timers[0].resolve();
-    await flush();
-    assert.deepEqual(started, [1, 2, 3, 4]);
-    pending.pop()();
-    pending.pop()();
-    await flush();
-    timers[1].resolve();
-    await flush();
-    pending.pop()();
-    assert.deepEqual(plain(await result), [2, 4, 6, 8, 10]);
+    assert.deepEqual([...pending.keys()], [...items.slice(0, 19), 22]);
+    for (const finish of pending.values()) finish();
+
     assert.deepEqual(
-        timers.map((timer) => timer.delay),
-        [1000, 1000]
-    );
-    assert.deepEqual(
-        plain(
-            await common.processBatch([], () => assert.fail('空リスト'), {
-                CONCURRENT_REQUESTS: 2,
-                REQUEST_DELAY: 1000
-            })
-        ),
-        []
+        plain(await result),
+        items.map((item) => item * 2)
     );
 });

@@ -67,7 +67,6 @@ unsafeWindow.KindleCommon = (function () {
         NEW_RELEASE_DAYS: 7,
 
         CONCURRENT_REQUESTS: 20,
-        REQUEST_DELAY: 1000,
 
         AFFILIATE_PARAMS: '?tag=shinderuman03-22',
         BADGE_EXPIRATION: 5 * 60 * 1000,
@@ -176,18 +175,13 @@ unsafeWindow.KindleCommon = (function () {
         };
     };
 
-    const processBatch = async (items, processor, config = COMMON_CONFIG) => {
-        const results = [];
-        for (let i = 0; i < items.length; i += config.CONCURRENT_REQUESTS) {
-            const batch = items.slice(i, i + config.CONCURRENT_REQUESTS);
-            results.push(...(await Promise.all(batch.map(processor))));
-            if (i + config.CONCURRENT_REQUESTS < items.length) {
-                await new Promise((resolve) =>
-                    setTimeout(resolve, config.REQUEST_DELAY)
-                );
-            }
-        }
-        return results;
+    const processConcurrently = (
+        items,
+        processor,
+        limit = COMMON_CONFIG.CONCURRENT_REQUESTS
+    ) => {
+        const run = createRequestLimiter(limit);
+        return Promise.all(items.map((item) => run(() => processor(item))));
     };
 
     const isBadgeExpired = (
@@ -978,7 +972,7 @@ unsafeWindow.KindleCommon = (function () {
         fetchDocument,
         fetchPageInfo,
         createRequestLimiter,
-        processBatch,
+        processConcurrently,
         isBadgeExpired,
         sendNotification,
         sendCompletionNotification,

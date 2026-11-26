@@ -3,7 +3,7 @@
 
     const {
         COMMON_CONFIG,
-        processBatch,
+        processConcurrently,
         fetchJsonFromS3,
         fetchPageInfo,
         sendCompletionNotification,
@@ -37,59 +37,55 @@
         });
     };
 
-    const checkPagesInBatches = async (books) => {
+    const checkPages = async (books) => {
         console.log(`📚 ${books.length}冊のセール情報をチェック開始...`);
 
         let processedCount = 0;
         const saleBooks = [];
 
-        await processBatch(
-            books,
-            async (bookInfo) => {
-                try {
-                    const pageInfo = await fetchPageInfo(
-                        bookInfo.URL,
-                        async (doc, cleanUrl) => {
-                            const productInfo = await fetchAmazonProductInfo(
-                                doc,
-                                cleanUrl,
-                                `(${cleanUrl})`
-                            );
-
-                            return {
-                                ...bookInfo,
-                                title: productInfo.title || bookInfo.Title,
-                                points: productInfo.points,
-                                kindlePrice: productInfo.kindlePrice,
-                                paperPrice: productInfo.paperPrice,
-                                hasCoupon: productInfo.hasCoupon,
-                                cleanUrl
-                            };
-                        },
-                        bookInfo.Title
-                    );
-                    const conditions = evaluateSaleConditions(pageInfo);
-
-                    processedCount++;
-                    console.log(
-                        `進捗: ${processedCount}/${books.length} - ${pageInfo.title}`
-                    );
-
-                    if (conditions) {
-                        console.log(
-                            `🎉 セール発見: ${pageInfo.title} - ${conditions}`
+        await processConcurrently(books, async (bookInfo) => {
+            try {
+                const pageInfo = await fetchPageInfo(
+                    bookInfo.URL,
+                    async (doc, cleanUrl) => {
+                        const productInfo = await fetchAmazonProductInfo(
+                            doc,
+                            cleanUrl,
+                            `(${cleanUrl})`
                         );
-                        saleBooks.push({ info: pageInfo, conditions });
-                    }
 
-                    return { success: true, info: pageInfo, conditions };
-                } catch (error) {
-                    console.error(`❌ エラー: ${bookInfo.URL}`, error);
-                    return { success: false, error };
+                        return {
+                            ...bookInfo,
+                            title: productInfo.title || bookInfo.Title,
+                            points: productInfo.points,
+                            kindlePrice: productInfo.kindlePrice,
+                            paperPrice: productInfo.paperPrice,
+                            hasCoupon: productInfo.hasCoupon,
+                            cleanUrl
+                        };
+                    },
+                    bookInfo.Title
+                );
+                const conditions = evaluateSaleConditions(pageInfo);
+
+                processedCount++;
+                console.log(
+                    `進捗: ${processedCount}/${books.length} - ${pageInfo.title}`
+                );
+
+                if (conditions) {
+                    console.log(
+                        `🎉 セール発見: ${pageInfo.title} - ${conditions}`
+                    );
+                    saleBooks.push({ info: pageInfo, conditions });
                 }
-            },
-            COMMON_CONFIG
-        );
+
+                return { success: true, info: pageInfo, conditions };
+            } catch (error) {
+                console.error(`❌ エラー: ${bookInfo.URL}`, error);
+                return { success: false, error };
+            }
+        });
 
         const now = new Date().toLocaleString('ja-JP');
         console.log(
@@ -113,7 +109,7 @@
             console.log(`📚 ${books.length}冊をチェックします`);
 
             console.log('📖 セール情報をチェック中...');
-            await checkPagesInBatches(books);
+            await checkPages(books);
         } catch (error) {
             console.error('❌ エラーが発生しました:', error);
             sendNotification(

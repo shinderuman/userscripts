@@ -3,7 +3,7 @@
 
     const {
         COMMON_CONFIG,
-        processBatch,
+        processConcurrently,
         extractAmazonProductInfo,
         fetchJsonFromS3,
         fetchPageInfo,
@@ -38,42 +38,38 @@
         return info.paperBookAvailable && info.kindleBookAvailable;
     };
 
-    const checkPagesInBatches = async (books) => {
+    const checkPages = async (books) => {
         console.log(`📚 ${books.length}冊の利用可能性をチェック開始...`);
 
         let availableCount = 0;
         let processedCount = 0;
         const availableBooks = [];
 
-        await processBatch(
-            books,
-            async (bookInfo) => {
-                try {
-                    const pageInfo = await fetchBookPageInfo(bookInfo);
-                    const isAvailable = checkAvailabilityConditions(pageInfo);
+        await processConcurrently(books, async (bookInfo) => {
+            try {
+                const pageInfo = await fetchBookPageInfo(bookInfo);
+                const isAvailable = checkAvailabilityConditions(pageInfo);
 
-                    processedCount++;
-                    console.log(
-                        `進捗: ${processedCount}/${books.length} - ${pageInfo.title}`
-                    );
-                    console.log(
-                        `  紙書籍: ${pageInfo.paperBookAvailable ? '✅' : '❌'}, Kindle: ${pageInfo.kindleBookAvailable ? '✅' : '❌'}`
-                    );
+                processedCount++;
+                console.log(
+                    `進捗: ${processedCount}/${books.length} - ${pageInfo.title}`
+                );
+                console.log(
+                    `  紙書籍: ${pageInfo.paperBookAvailable ? '✅' : '❌'}, Kindle: ${pageInfo.kindleBookAvailable ? '✅' : '❌'}`
+                );
 
-                    if (isAvailable) {
-                        availableCount++;
-                        console.log(`📚 両方利用可能: ${pageInfo.title}`);
-                        availableBooks.push(pageInfo);
-                    }
-
-                    return { success: true, info: pageInfo, isAvailable };
-                } catch (error) {
-                    console.error(`❌ エラー: ${bookInfo.URL}`, error);
-                    return { success: false, error };
+                if (isAvailable) {
+                    availableCount++;
+                    console.log(`📚 両方利用可能: ${pageInfo.title}`);
+                    availableBooks.push(pageInfo);
                 }
-            },
-            COMMON_CONFIG
-        );
+
+                return { success: true, info: pageInfo, isAvailable };
+            } catch (error) {
+                console.error(`❌ エラー: ${bookInfo.URL}`, error);
+                return { success: false, error };
+            }
+        });
 
         const now = new Date().toLocaleString('ja-JP');
         console.log(
@@ -100,7 +96,7 @@
             console.log(`📚 ${books.length}冊をチェックします`);
 
             console.log('📖 紙書籍とKindle版の利用可能性をチェック中...');
-            await checkPagesInBatches(books);
+            await checkPages(books);
         } catch (error) {
             console.error('❌ エラーが発生しました:', error);
             sendNotification(

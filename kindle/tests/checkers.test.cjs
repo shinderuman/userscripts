@@ -36,7 +36,22 @@ const paperOnlyResponseHTML = fs.readFileSync(
     'utf8'
 );
 
-function setup(html = productHTML, indexedDB = new TestIDBFactory()) {
+const searchFixtureNow = new Date(2026, 10, 9, 12).getTime();
+class SearchFixtureDate extends Date {
+    constructor(...args) {
+        super(...(args.length ? args : [searchFixtureNow]));
+    }
+
+    static now() {
+        return searchFixtureNow;
+    }
+}
+
+function setup(
+    html = productHTML,
+    indexedDB = new TestIDBFactory(),
+    dateClass = Date
+) {
     const { document } = parseHTML(
         `<html><head></head><body><div id="nav-belt"></div><div id="nav-logo"></div>${html}</body></html>`
     );
@@ -59,6 +74,7 @@ function setup(html = productHTML, indexedDB = new TestIDBFactory()) {
         document,
         window: { location: { href: productURL } },
         unsafeWindow: {},
+        Date: dateClass,
         DOMParser: HTMLParser,
         indexedDB,
         MutationObserver: document.defaultView.MutationObserver,
@@ -538,7 +554,7 @@ test('New Release Checkerは検索結果の著者を検出し、商品詳細の�
 });
 
 test('New Release Checkerは検索情報で判定できる新刊・旧刊・低価格・無料の商品を取得しない', async () => {
-    const env = setup();
+    const env = setup(undefined, undefined, SearchFixtureDate);
     env.responses.set(env.common.COMMON_CONFIG.AUTHORS_URL, [
         { Name: '石田 彩' }
     ]);
@@ -565,7 +581,7 @@ test('New Release Checkerは検索情報で判定できる新刊・旧刊・低�
 
 test('New Release Checkerは発売日不足だけを補い、価格不明は従来どおり許容する', async () => {
     for (const missing of ['date', 'price']) {
-        const env = setup();
+        const env = setup(undefined, undefined, SearchFixtureDate);
         const { document } = parseHTML(
             fs.readFileSync(
                 path.join(__dirname, 'fixtures/search-metadata.html'),

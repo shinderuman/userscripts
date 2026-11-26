@@ -38,6 +38,7 @@ checkNewReleases();
 
 - S3から書籍ASINリストを取得
 - 各商品ページで紙書籍・Kindle版の利用可能性をチェック
+- 最大20冊を並列でチェックし、空いた枠から次の書籍を開始
 - 両方利用可能な商品のタブを自動で開く
 
 **使用方法:**
@@ -55,6 +56,7 @@ checkPaperToKindle();
 
 - S3から書籍ASINリストを取得
 - 価格・ポイント情報を取得
+- 最大20冊を並列でチェックし、空いた枠から次の書籍を開始
 - セール条件の判定（価格閾値、ポイント率など）
 - セール発見時の統合通知（全セール書籍を1つの通知で表示）
 - 通知クリックで全セール書籍のタブを一括オープン
@@ -322,9 +324,9 @@ Kindleマンガリーダーのページタイトルを書き換えるスクリ�
 - `sendErrorNotification(scriptName, errorMessage)`: エラー通知
 - `showToast(message, type, duration)`: ページ内トースト表示（type: `info` / `success` / `error`、duration=0で手動消去、戻り値の`update`/`hide`で内容更新・非表示）
 
-#### バッチ処理
+#### 並列処理
 
-- `processBatch(items, processorFunction, config)`: 並行処理制御
+- `processConcurrently(items, processorFunction, limit)`: 上限まで並列実行し、空いた枠から次の処理を開始
 - `createRequestLimiter(limit)`: 著者検索・商品取得を通じた同時リクエスト上限の共有
 
 #### ストレージ管理
@@ -379,7 +381,6 @@ Kindleマンガリーダーのページタイトルを書き換えるスクリ�
 ```javascript
 const CONFIG = {
     CONCURRENT_REQUESTS: 20, // 同時リクエスト数
-    REQUEST_DELAY: 1000, // リクエスト間隔（ミリ秒）
     NEW_RELEASE_DAYS: 7, // 新刊判定日数
     MIN_PRICE: 221, // 最低価格（円）
     THRESHOLD: 151 // セール判定閾値

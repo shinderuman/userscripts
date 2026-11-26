@@ -7,6 +7,7 @@
         fetchDocument,
         fetchPageInfo,
         createRequestLimiter,
+        processConcurrently,
         extractAmazonProductInfo,
         extractAmazonSearchBooks,
         selectNewReleaseCandidates,
@@ -50,7 +51,7 @@
                     (item) => item.asin
                 )
             ]);
-            await checkPagesInBatches(
+            await checkPages(
                 authors,
                 excludedKeywords,
                 isbnMode,
@@ -99,7 +100,7 @@
         );
     };
 
-    const checkPagesInBatches = async (
+    const checkPages = async (
         authors,
         excludedKeywords,
         isbnMode,
@@ -107,7 +108,6 @@
         excludedAsins
     ) => {
         const limitRequest = createRequestLimiter(CONFIG.CONCURRENT_REQUESTS);
-        const limitAuthor = createRequestLimiter(CONFIG.CONCURRENT_REQUESTS);
         const productRequests = new Map();
         const checkedThisRun = new Set();
         const getProductInfo = (book) => {
@@ -132,46 +132,45 @@
         let processedCount = 0;
         const newReleaseBooks = new Map();
 
-        await Promise.all(
-            authors.map((authorInfo) =>
-                limitAuthor(async () => {
-                    try {
-                        authorInfo.excludedKeywords = excludedKeywords;
-                        authorInfo.isbnMode = isbnMode;
-                        const pageInfo = await fetchAuthorSearchInfo(
-                            authorInfo,
-                            limitRequest,
-                            getProductInfo,
-                            excludedAsins
-                        );
-                        const hasNewReleases =
-                            checkNewReleaseConditions(pageInfo);
+        await processConcurrently(
+            authors,
+            async (authorInfo) => {
+                try {
+                    authorInfo.excludedKeywords = excludedKeywords;
+                    authorInfo.isbnMode = isbnMode;
+                    const pageInfo = await fetchAuthorSearchInfo(
+                        authorInfo,
+                        limitRequest,
+                        getProductInfo,
+                        excludedAsins
+                    );
+                    const hasNewReleases = checkNewReleaseConditions(pageInfo);
 
-                        processedCount++;
+                    processedCount++;
+                    console.log(
+                        `進捗: ${processedCount}/${authors.length} - ${pageInfo.Name}`
+                    );
+
+                    if (hasNewReleases) {
                         console.log(
-                            `進捗: ${processedCount}/${authors.length} - ${pageInfo.Name}`
+                            `✅ 新刊発見: ${pageInfo.Name} - ${pageInfo.newReleases.length}冊`
                         );
-
-                        if (hasNewReleases) {
-                            console.log(
-                                `✅ 新刊発見: ${pageInfo.Name} - ${pageInfo.newReleases.length}冊`
-                            );
-                            pageInfo.newReleases.forEach((book) => {
-                                newReleaseBooks.set(book.asin, book);
-                            });
-                        }
-
-                        return {
-                            success: true,
-                            info: pageInfo,
-                            hasNewReleases
-                        };
-                    } catch (error) {
-                        console.error(`❌ エラー: ${authorInfo.Name}`, error);
-                        return { success: false, error };
+                        pageInfo.newReleases.forEach((book) => {
+                            newReleaseBooks.set(book.asin, book);
+                        });
                     }
-                })
-            )
+
+                    return {
+                        success: true,
+                        info: pageInfo,
+                        hasNewReleases
+                    };
+                } catch (error) {
+                    console.error(`❌ エラー: ${authorInfo.Name}`, error);
+                    return { success: false, error };
+                }
+            },
+            CONFIG.CONCURRENT_REQUESTS
         );
 
         const now = new Date().toLocaleString('ja-JP');
