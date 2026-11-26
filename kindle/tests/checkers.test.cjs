@@ -287,49 +287,203 @@ test(
 );
 
 test(
-    '新刊検索は20件を同時に開始し、1人が完了したら残り19人を待たず21人目を開始する',
+    '新刊検索は単独で60件を開始し、検索の枠が空いた時点で61件目に進む',
     { timeout: 2000 },
     async () => {
-        const scenario = setupConcurrentNewReleases(21, 1, 20);
+        const scenario = setupConcurrentNewReleases(61, 1, 60);
         const { env, pending } = scenario;
         const checking = env.unsafeWindow.checkNewReleases();
-        await waitFor(() => pending.length === 20);
-        assert.equal(pending.length, 20);
+        await waitFor(() => pending.length === 60);
+        assert.equal(pending.length, 60);
         assert.ok(
             pending.every((entry) => new URL(entry.url).pathname === '/s')
         );
         const unfinishedSearches = pending.slice(1);
         pending[0].finish();
         await flushRequests();
-        const product = pending.find((entry) =>
-            entry.url.includes('/ebook/dp/')
-        );
-        assert.ok(product);
-        product.finish();
-        await waitFor(() =>
-            pending.some(
-                (entry) => new URL(entry.url).searchParams.get('k') === '著者20'
-            )
-        );
         assert.ok(
             pending.some(
-                (entry) => new URL(entry.url).searchParams.get('k') === '著者20'
+                (entry) => new URL(entry.url).searchParams.get('k') === '著者60'
             ),
-            '20件全完了を待たず21人目の検索を開始する'
+            '書籍詳細や他の検索の完了を待たず61人目の検索を開始する'
         );
         assert.ok(
             unfinishedSearches.every((entry) => pending.includes(entry)),
-            '他の19人の応答は未完了のまま'
+            '他の59人の応答は未完了のまま'
         );
-        assert.equal(scenario.active, 20);
+        assert.equal(scenario.active, 60);
         while (pending.length > 0) {
             pending.at(-1).finish();
             await flushRequests();
         }
         await checking;
-        assert.equal(scenario.peak, 20);
+        assert.equal(scenario.peak, 60);
         assert.equal(scenario.active, 0);
-        assert.equal(env.tabs.length, 21);
+        assert.equal(env.tabs.length, 61);
+    }
+);
+
+test(
+    'まとめ実行は60枠を共有し、3つから2つ、最後の1つへ空き枠を渡す',
+    { timeout: 2000 },
+    async () => {
+        const env = setup();
+        const pending = [];
+        let peak = 0;
+        const hold = (group, url, response) => {
+            env.responses.set(url, (request) => {
+                const entry = {
+                    group,
+                    finish() {
+                        pending.splice(pending.indexOf(entry), 1);
+                        request.onload({ status: 200, responseText: response });
+                    }
+                };
+                pending.push(entry);
+                peak = Math.max(peak, pending.length);
+            });
+        };
+        const makeBooks = (group, count, html) =>
+            Array.from({ length: count }, (_, index) => {
+                const ASIN = `${group.toUpperCase()}00${String(index).padStart(4, '0')}`;
+                const URL = `https://www.amazon.co.jp/dp/${ASIN}`;
+                hold(group, URL, html);
+                return { ASIN, URL, Title: ASIN };
+            });
+        const {
+            UNPROCESSED_BOOKS_URL,
+            PAPER_BOOKS_URL,
+            AUTHORS_URL,
+            EXCLUDED_KEYWORDS_URL
+        } = env.common.COMMON_CONFIG;
+        hold(
+            'sale-list',
+            UNPROCESSED_BOOKS_URL,
+            JSON.stringify(makeBooks('sale', 140, productHTML))
+        );
+        hold(
+            'paper-list',
+            PAPER_BOOKS_URL,
+            JSON.stringify(makeBooks('paper', 50, paperOnlyResponseHTML))
+        );
+        hold(
+            'author-list',
+            AUTHORS_URL,
+            JSON.stringify(
+                Array.from({ length: 20 }, (_, index) => ({
+                    Name: `著者${index}`
+                }))
+            )
+        );
+        hold('keywords', EXCLUDED_KEYWORDS_URL, '[]');
+        hold('new-release', 'https://www.amazon.co.jp/s', '');
+        for (const script of [
+            'new_release_checker',
+            'sale_checker',
+            'paper_to_kindle_checker'
+        ]) {
+            env.load('common.js');
+            env.load(`${script}/main.js`);
+        }
+
+        const count = (group) =>
+            pending.filter((entry) => entry.group === group).length;
+        const checking = env.unsafeWindow.checkAllKindle(2);
+        await waitFor(() => pending.length === 4);
+        pending.find((entry) => entry.group === 'sale-list').finish();
+        await waitFor(() => pending.length === 60);
+        assert.equal(
+            count('sale'),
+            57,
+            '準備が済んだチェッカーは空き枠を使える'
+        );
+        for (const entry of pending.filter((entry) => entry.group !== 'sale'))
+            entry.finish();
+        await flushRequests();
+        while (count('sale') > 20) {
+            pending.find((entry) => entry.group === 'sale').finish();
+            await flushRequests();
+        }
+        assert.deepEqual(
+            ['sale', 'paper', 'new-release'].map(count),
+            [20, 20, 20]
+        );
+
+        for (const entry of pending.filter(
+            (entry) => entry.group === 'new-release'
+        ))
+            entry.finish();
+        await flushRequests();
+        assert.deepEqual(
+            ['sale', 'paper', 'new-release'].map(count),
+            [30, 30, 0]
+        );
+        while (count('paper') > 0) {
+            for (const entry of pending.filter(
+                (entry) => entry.group === 'paper'
+            ))
+                entry.finish();
+            await flushRequests();
+        }
+        assert.equal(count('sale'), 60);
+        while (pending.length > 0) {
+            for (const entry of [...pending]) entry.finish();
+            await flushRequests();
+        }
+        await checking;
+        assert.equal(peak, 60);
+        assert.equal(env.notifications.length, 3);
+        assert.ok(env.logs.some((log) => log.includes('ISBN処理モード: 2')));
+    }
+);
+
+test(
+    'Sale単独でも60枠を使い、紙価格の追加取得を同じ枠で実行する',
+    { timeout: 2000 },
+    async () => {
+        const env = setup();
+        const books = Array.from({ length: 61 }, (_, index) => ({
+            URL: `https://www.amazon.co.jp/dp/B0SALE${String(index).padStart(4, '0')}`,
+            Title: `本${index}`
+        }));
+        const pending = new Map();
+        for (const [url, html] of [
+            ...books.map(({ URL }, index) => [
+                URL,
+                index === 0 ? productResponseHTML : productHTML
+            ]),
+            ['https://www.amazon.co.jp/dp/4040766342', paperResponseHTML]
+        ]) {
+            env.responses.set(url, (request) =>
+                pending.set(url, () => {
+                    pending.delete(url);
+                    request.onload({ status: 200, responseText: html });
+                })
+            );
+        }
+        env.responses.set(
+            env.common.COMMON_CONFIG.UNPROCESSED_BOOKS_URL,
+            books
+        );
+        env.load('sale_checker/main.js');
+        const checking = env.unsafeWindow.checkWishlistSales();
+        await waitFor(() => pending.size === 60);
+        assert.deepEqual(
+            [...pending.keys()],
+            books.slice(0, 60).map(({ URL }) => URL)
+        );
+        pending.get(books[0].URL)();
+        await flushRequests();
+        assert.equal(pending.size, 60);
+        assert.ok(pending.has(books[60].URL));
+
+        pending.get(books[1].URL)();
+        await flushRequests();
+        assert.equal(pending.size, 60);
+        assert.ok(pending.has('https://www.amazon.co.jp/dp/4040766342'));
+        for (const finish of pending.values()) finish();
+        await checking;
+        assert.equal(env.notifications.length, 1);
     }
 );
 

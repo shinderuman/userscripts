@@ -66,7 +66,7 @@ unsafeWindow.KindleCommon = (function () {
 
         NEW_RELEASE_DAYS: 7,
 
-        CONCURRENT_REQUESTS: 20,
+        CONCURRENT_REQUESTS: 60,
 
         AFFILIATE_PARAMS: '?tag=shinderuman03-22',
         BADGE_EXPIRATION: 5 * 60 * 1000,
@@ -79,8 +79,10 @@ unsafeWindow.KindleCommon = (function () {
         error: '#CC0C39'
     };
 
-    const fetchJsonFromS3 = (url, dataType) => {
-        return new Promise((resolve, reject) => {
+    const runImmediately = (request) => request();
+
+    const fetchJsonFromS3 = (url, dataType, runRequest = runImmediately) => {
+        const send = (resolve, reject) => {
             const cacheBuster = `?t=${Date.now()}&r=${Math.random()}`;
             const urlWithCacheBuster = url + cacheBuster;
             GM_xmlhttpRequest({
@@ -116,11 +118,16 @@ unsafeWindow.KindleCommon = (function () {
                 },
                 onerror: (error) => reject(error)
             });
-        });
+        };
+        return runRequest(() => new Promise(send));
     };
 
-    const fetchDocument = (url, bookTitle = null) => {
-        return new Promise((resolve, reject) => {
+    const fetchDocument = (
+        url,
+        bookTitle = null,
+        runRequest = runImmediately
+    ) => {
+        const send = (resolve, reject) => {
             GM_xmlhttpRequest({
                 method: 'GET',
                 url,
@@ -147,41 +154,74 @@ unsafeWindow.KindleCommon = (function () {
                 },
                 onerror: (error) => reject(error)
             });
-        });
+        };
+        return runRequest(() => new Promise(send));
     };
 
-    const fetchPageInfo = async (url, extractorFunction, bookTitle = null) => {
+    const fetchPageInfo = async (
+        url,
+        extractorFunction,
+        bookTitle = null,
+        runRequest
+    ) => {
         const cleanUrl = url.split('?')[0];
-        const doc = await fetchDocument(cleanUrl, bookTitle);
+        const doc = await fetchDocument(cleanUrl, bookTitle, runRequest);
         return extractorFunction(doc, cleanUrl);
     };
 
-    const createRequestLimiter = (limit) => {
+    const createRequestLimiter = (
+        limit = COMMON_CONFIG.CONCURRENT_REQUESTS
+    ) => {
         let activeCount = 0;
-        const waiting = [];
-        return async (request) => {
-            if (activeCount >= limit) {
-                await new Promise((resolve) => waiting.push(resolve));
-            } else {
-                activeCount++;
+        const groups = new Map();
+        const startNext = () => {
+            if (activeCount >= limit) return;
+            let next;
+            for (const group of groups.values()) {
+                if (
+                    group.waiting.length &&
+                    (!next || group.active < next.active)
+                ) {
+                    next = group;
+                }
             }
+            if (!next) return;
+            activeCount++;
+            next.active++;
+            next.waiting.shift()();
+        };
+        return async (request, groupIndex = 0) => {
+            if (!groups.has(groupIndex)) {
+                groups.set(groupIndex, { active: 0, waiting: [] });
+            }
+            const group = groups.get(groupIndex);
+            await new Promise((resolve) => {
+                group.waiting.push(resolve);
+                startNext();
+            });
             try {
                 return await request();
             } finally {
-                const next = waiting.shift();
-                if (next) next();
-                else activeCount--;
+                group.active--;
+                activeCount--;
+                startNext();
             }
         };
     };
 
-    const processConcurrently = (
-        items,
-        processor,
-        limit = COMMON_CONFIG.CONCURRENT_REQUESTS
-    ) => {
-        const run = createRequestLimiter(limit);
-        return Promise.all(items.map((item) => run(() => processor(item))));
+    unsafeWindow.checkAllKindle = (isbnMode = 0) => {
+        const runRequest = createRequestLimiter();
+        return Promise.all([
+            unsafeWindow.checkWishlistSales((request) =>
+                runRequest(request, 0)
+            ),
+            unsafeWindow.checkPaperToKindle((request) =>
+                runRequest(request, 1)
+            ),
+            unsafeWindow.checkNewReleases(isbnMode, (request) =>
+                runRequest(request, 2)
+            )
+        ]);
     };
 
     const isBadgeExpired = (
@@ -635,7 +675,7 @@ unsafeWindow.KindleCommon = (function () {
         };
     };
 
-    const fetchKindleInfoForPaper = async (productInfo) => {
+    const fetchKindleInfoForPaper = async (productInfo, runRequest) => {
         if (
             !productInfo.kindleAsin ||
             productInfo.paperAsin !== productInfo.asin
@@ -646,14 +686,21 @@ unsafeWindow.KindleCommon = (function () {
             await fetchPageInfo(
                 `https://www.amazon.co.jp/dp/${productInfo.kindleAsin}`,
                 extractAmazonProductInfo,
-                productInfo.title
+                productInfo.title,
+                runRequest
             );
         return { ...productInfo, points, kindlePrice, hasCoupon, couponText };
     };
 
-    const fetchAmazonProductInfo = async (doc, url, logContext = '') => {
+    const fetchAmazonProductInfo = async (
+        doc,
+        url,
+        logContext = '',
+        runRequest
+    ) => {
         const productInfo = await fetchKindleInfoForPaper(
-            extractAmazonProductInfo(doc, url)
+            extractAmazonProductInfo(doc, url),
+            runRequest
         );
         const { title, points, kindlePrice, paperAsin, paperBookAvailable } =
             productInfo;
@@ -671,7 +718,8 @@ unsafeWindow.KindleCommon = (function () {
                               COMMON_SELECTORS.paperPrice,
                               COMMON_PATTERNS.PRICE
                           ),
-                      title
+                      title,
+                      runRequest
                   );
         if (points === 0) {
             console.warn(
@@ -972,7 +1020,6 @@ unsafeWindow.KindleCommon = (function () {
         fetchDocument,
         fetchPageInfo,
         createRequestLimiter,
-        processConcurrently,
         isBadgeExpired,
         sendNotification,
         sendCompletionNotification,

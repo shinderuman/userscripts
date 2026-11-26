@@ -3,7 +3,7 @@
 
     const {
         COMMON_CONFIG,
-        processConcurrently,
+        createRequestLimiter,
         extractAmazonProductInfo,
         fetchJsonFromS3,
         fetchPageInfo,
@@ -11,15 +11,20 @@
         sendNotification
     } = unsafeWindow.KindleCommon;
 
-    const fetchBooks = () => {
-        return fetchJsonFromS3(COMMON_CONFIG.PAPER_BOOKS_URL, 'books');
+    const fetchBooks = (runRequest) => {
+        return fetchJsonFromS3(
+            COMMON_CONFIG.PAPER_BOOKS_URL,
+            'books',
+            runRequest
+        );
     };
 
-    const fetchBookPageInfo = (bookInfo) => {
+    const fetchBookPageInfo = (bookInfo, runRequest) => {
         return fetchPageInfo(
             `https://www.amazon.co.jp/dp/${bookInfo.ASIN}`,
             (doc, cleanUrl) => extractPageInfo(doc, bookInfo, cleanUrl),
-            bookInfo.Title
+            bookInfo.Title,
+            runRequest
         );
     };
 
@@ -38,38 +43,43 @@
         return info.paperBookAvailable && info.kindleBookAvailable;
     };
 
-    const checkPages = async (books) => {
+    const checkPages = async (books, runRequest) => {
         console.log(`📚 ${books.length}冊の利用可能性をチェック開始...`);
 
         let availableCount = 0;
         let processedCount = 0;
         const availableBooks = [];
 
-        await processConcurrently(books, async (bookInfo) => {
-            try {
-                const pageInfo = await fetchBookPageInfo(bookInfo);
-                const isAvailable = checkAvailabilityConditions(pageInfo);
+        await Promise.all(
+            books.map(async (bookInfo) => {
+                try {
+                    const pageInfo = await fetchBookPageInfo(
+                        bookInfo,
+                        runRequest
+                    );
+                    const isAvailable = checkAvailabilityConditions(pageInfo);
 
-                processedCount++;
-                console.log(
-                    `進捗: ${processedCount}/${books.length} - ${pageInfo.title}`
-                );
-                console.log(
-                    `  紙書籍: ${pageInfo.paperBookAvailable ? '✅' : '❌'}, Kindle: ${pageInfo.kindleBookAvailable ? '✅' : '❌'}`
-                );
+                    processedCount++;
+                    console.log(
+                        `進捗: ${processedCount}/${books.length} - ${pageInfo.title}`
+                    );
+                    console.log(
+                        `  紙書籍: ${pageInfo.paperBookAvailable ? '✅' : '❌'}, Kindle: ${pageInfo.kindleBookAvailable ? '✅' : '❌'}`
+                    );
 
-                if (isAvailable) {
-                    availableCount++;
-                    console.log(`📚 両方利用可能: ${pageInfo.title}`);
-                    availableBooks.push(pageInfo);
+                    if (isAvailable) {
+                        availableCount++;
+                        console.log(`📚 両方利用可能: ${pageInfo.title}`);
+                        availableBooks.push(pageInfo);
+                    }
+
+                    return { success: true, info: pageInfo, isAvailable };
+                } catch (error) {
+                    console.error(`❌ エラー: ${bookInfo.URL}`, error);
+                    return { success: false, error };
                 }
-
-                return { success: true, info: pageInfo, isAvailable };
-            } catch (error) {
-                console.error(`❌ エラー: ${bookInfo.URL}`, error);
-                return { success: false, error };
-            }
-        });
+            })
+        );
 
         const now = new Date().toLocaleString('ja-JP');
         console.log(
@@ -89,14 +99,14 @@
         );
     };
 
-    const checkPaperToKindle = async () => {
+    const checkPaperToKindle = async (runRequest = createRequestLimiter()) => {
         try {
             console.log('📖 書籍データを取得中...');
-            const books = await fetchBooks();
+            const books = await fetchBooks(runRequest);
             console.log(`📚 ${books.length}冊をチェックします`);
 
             console.log('📖 紙書籍とKindle版の利用可能性をチェック中...');
-            await checkPages(books);
+            await checkPages(books, runRequest);
         } catch (error) {
             console.error('❌ エラーが発生しました:', error);
             sendNotification(

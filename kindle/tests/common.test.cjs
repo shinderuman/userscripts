@@ -467,28 +467,32 @@ test('バッジの期限は現在時刻を指定して境界と未記録を検�
     assert.equal(isBadgeExpired(undefined, 300000, 301000), false);
 });
 
-test('共通の並列処理は20件まで開始し、完了した枠をすぐ補充して結果を入力順で返す', async () => {
-    const { processConcurrently } = loadCommon();
-    const items = Array.from({ length: 22 }, (_, index) => index + 1);
+test('リミッターは60件まで開始し、完了した枠から次を開始する', async () => {
+    const runRequest = loadCommon().createRequestLimiter();
+    const items = Array.from({ length: 62 }, (_, index) => index + 1);
     const pending = new Map();
-    const result = processConcurrently(
-        items,
-        (item) =>
-            new Promise((resolve) =>
-                pending.set(item, () => {
-                    pending.delete(item);
-                    resolve(item * 2);
-                })
+    const result = Promise.all(
+        items.map((item) =>
+            runRequest(
+                () =>
+                    new Promise((resolve) =>
+                        pending.set(item, () => {
+                            pending.delete(item);
+                            resolve(item * 2);
+                        })
+                    )
             )
+        )
     );
 
-    assert.deepEqual([...pending.keys()], items.slice(0, 20));
-    pending.get(20)();
     await flush();
-    assert.deepEqual([...pending.keys()], [...items.slice(0, 19), 21]);
-    pending.get(21)();
+    assert.deepEqual([...pending.keys()], items.slice(0, 60));
+    pending.get(60)();
     await flush();
-    assert.deepEqual([...pending.keys()], [...items.slice(0, 19), 22]);
+    assert.deepEqual([...pending.keys()], [...items.slice(0, 59), 61]);
+    pending.get(61)();
+    await flush();
+    assert.deepEqual([...pending.keys()], [...items.slice(0, 59), 62]);
     for (const finish of pending.values()) finish();
 
     assert.deepEqual(

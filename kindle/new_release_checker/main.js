@@ -7,7 +7,6 @@
         fetchDocument,
         fetchPageInfo,
         createRequestLimiter,
-        processConcurrently,
         extractAmazonProductInfo,
         extractAmazonSearchBooks,
         selectNewReleaseCandidates,
@@ -27,7 +26,10 @@
         }
     };
 
-    const checkNewReleases = async (isbnMode = 0) => {
+    const checkNewReleases = async (
+        isbnMode = 0,
+        runRequest = createRequestLimiter()
+    ) => {
         let checkStore;
         try {
             cleanupOldNotifications();
@@ -39,8 +41,8 @@
             checkStore = await openNewReleaseCheckStore();
             const [authors, excludedKeywords, checkedAsins] = await Promise.all(
                 [
-                    fetchAuthors(),
-                    fetchExcludedKeywords(),
+                    fetchAuthors(runRequest),
+                    fetchExcludedKeywords(runRequest),
                     checkStore.getCheckedAsins()
                 ]
             );
@@ -56,7 +58,8 @@
                 excludedKeywords,
                 isbnMode,
                 checkStore,
-                excludedAsins
+                excludedAsins,
+                runRequest
             );
         } catch (error) {
             console.error('❌ エラーが発生しました:', error);
@@ -89,14 +92,15 @@
         );
     };
 
-    const fetchAuthors = () => {
-        return fetchJsonFromS3(CONFIG.AUTHORS_URL, 'authors');
+    const fetchAuthors = (runRequest) => {
+        return fetchJsonFromS3(CONFIG.AUTHORS_URL, 'authors', runRequest);
     };
 
-    const fetchExcludedKeywords = () => {
+    const fetchExcludedKeywords = (runRequest) => {
         return fetchJsonFromS3(
             CONFIG.EXCLUDED_KEYWORDS_URL,
-            'excluded keywords'
+            'excluded keywords',
+            runRequest
         );
     };
 
@@ -105,21 +109,20 @@
         excludedKeywords,
         isbnMode,
         checkStore,
-        excludedAsins
+        excludedAsins,
+        runRequest
     ) => {
-        const limitRequest = createRequestLimiter(CONFIG.CONCURRENT_REQUESTS);
         const productRequests = new Map();
         const checkedThisRun = new Set();
         const getProductInfo = (book) => {
             if (!productRequests.has(book.asin)) {
                 productRequests.set(
                     book.asin,
-                    limitRequest(() =>
-                        fetchPageInfo(
-                            book.url,
-                            extractAmazonProductInfo,
-                            book.title
-                        )
+                    fetchPageInfo(
+                        book.url,
+                        extractAmazonProductInfo,
+                        book.title,
+                        runRequest
                     ).then((info) => {
                         checkedThisRun.add(book.asin);
                         excludedAsins.add(book.asin);
@@ -132,15 +135,14 @@
         let processedCount = 0;
         const newReleaseBooks = new Map();
 
-        await processConcurrently(
-            authors,
-            async (authorInfo) => {
+        await Promise.all(
+            authors.map(async (authorInfo) => {
                 try {
                     authorInfo.excludedKeywords = excludedKeywords;
                     authorInfo.isbnMode = isbnMode;
                     const pageInfo = await fetchAuthorSearchInfo(
                         authorInfo,
-                        limitRequest,
+                        runRequest,
                         getProductInfo,
                         excludedAsins
                     );
@@ -169,8 +171,7 @@
                     console.error(`❌ エラー: ${authorInfo.Name}`, error);
                     return { success: false, error };
                 }
-            },
-            CONFIG.CONCURRENT_REQUESTS
+            })
         );
 
         const now = new Date().toLocaleString('ja-JP');
@@ -203,15 +204,13 @@
 
     const fetchAuthorSearchInfo = async (
         authorInfo,
-        limitRequest,
+        runRequest,
         getProductInfo,
         excludedAsins
     ) => {
         const searchUrl = `https://www.amazon.co.jp/s?k=${encodeURIComponent(authorInfo.Name)}&i=digital-text&rh=n%3A2250738051&s=date-desc-rank`;
         console.log(`📄 検索URL: ${searchUrl}`);
-        const doc = await limitRequest(() =>
-            fetchDocument(searchUrl, authorInfo.Name)
-        );
+        const doc = await fetchDocument(searchUrl, authorInfo.Name, runRequest);
         return extractSearchPageInfo(
             doc,
             authorInfo,
