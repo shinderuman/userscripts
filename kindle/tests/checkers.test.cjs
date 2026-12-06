@@ -519,6 +519,7 @@ test('紙ページの実応答にあるnonJSFormatsで紙版・Kindle版を両�
         common.getBookAvailability(document).kindleBookAvailable,
         true
     );
+    assert.equal(common.extractBookFormats(document).paper.price, null);
 });
 
 test('紙のみの実応答では単行本を紙版として検出し、Kindle版を検出しない', () => {
@@ -842,6 +843,50 @@ test('HighlighterはKindleページの表示情報だけで判定し、商品リ
         assert.match(env.notifications[0].text, /358pt/);
         assert.deepEqual(env.requests, []);
     }
+});
+
+test('Highlighterは旧形式欄の紙価格880円とKindle価格299円の差額で赤くする', async () => {
+    const html = `
+        <input id="ASIN" value="B0H6ZML47B">
+        <div id="tmmSwatches">
+            <div id="tmm-grid-swatch-KINDLE" class="swatchElement">
+                <a class="a-button-text" aria-checked="true">
+                    <span class="slot-title">Kindle版 (電子書籍)</span>
+                    <span class="slot-price"><span aria-label="￥299">￥299</span></span>
+                </a>
+            </div>
+            <div id="tmm-grid-swatch-OTHER" class="swatchElement">
+                <a class="a-button-text" aria-checked="false" href="/dp/4801990045">
+                    <span class="slot-title">コミック (紙)</span>
+                    <span class="slot-price"><span aria-label="￥880">￥880</span></span>
+                </a>
+            </div>
+        </div>
+        <div id="mediaMatrixGridAODPopoverEntries">
+            <span data-show-all-offers-display='{"asin":"4801990045"}'>
+                <a class="mm-grid-aod-popover-format-entry"> コミック (紙) <span>から</span> ￥429 </a>
+            </span>
+        </div>
+        <div id="combinedBuyBox">
+            <span class="apex-pricetopay-accessibility-label">66パーセントの割引で￥299</span>
+            <div id="Ebooks-desktop-KINDLE_ALC-prices">
+                <span id="aip-buybox-display-text">+16 pt (5%)</span>
+            </div>
+        </div>
+    `;
+    const env = setup(html);
+    env.window.location.href = 'https://www.amazon.co.jp/dp/B0H6ZML47B';
+    env.load('price_and_point_highlighter/main.js');
+    await flushRequests();
+    assert.equal(
+        env.document.querySelector('#nav-belt').style.backgroundColor,
+        '#ff0000'
+    );
+    assert.deepEqual(
+        env.notifications.map(({ text }) => text),
+        ['✅価格差 581円']
+    );
+    assert.deepEqual(env.requests, []);
 });
 
 test('Highlighterは紙ページでKindle版を1回取得し、紙ページを再取得しない', async () => {

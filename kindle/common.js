@@ -375,10 +375,15 @@ unsafeWindow.KindleCommon = (function () {
                 : getElementText(
                       swatch.querySelector(COMMON_SELECTORS.formatTitle)
                   );
-            const priceText = getElementText(
-                swatch.querySelector(COMMON_SELECTORS.formatPrice)
-            );
-            const priceMatch = priceText.match(COMMON_PATTERNS.PRICE);
+            const priceMatch = swatch.classList.contains('swatchElement')
+                ? swatch
+                      .querySelector('.slot-price > span[aria-label]')
+                      ?.getAttribute('aria-label')
+                      ?.trim()
+                      .match(/^[￥¥]\s*([\d,]+)$/)
+                : getElementText(
+                      swatch.querySelector(COMMON_SELECTORS.formatPrice)
+                  ).match(COMMON_PATTERNS.PRICE);
             const format = {
                 label,
                 asin: getFormatAsin(doc, swatch),
@@ -388,9 +393,10 @@ unsafeWindow.KindleCommon = (function () {
             };
             if (label === 'Kindle版 (電子書籍)') formats.kindle = format;
             else if (
-                label.endsWith('(紙)') ||
-                label === '雑誌' ||
-                label === '単行本'
+                (label.endsWith('(紙)') ||
+                    label === '雑誌' ||
+                    label === '単行本') &&
+                (!isMediaMatrixEntry || !formats.paper)
             )
                 formats.paper = format;
         }
