@@ -9,7 +9,8 @@
             '@mistraldroid',
             '@mesugakiroid',
             '@deepseekroid',
-            '@glmdroid'
+            '@glmdroid',
+            '@codexdroid'
         ],
         TARGET_COLUMN_LABEL: '通知',
         OBSERVE_INTERVAL: 1000
