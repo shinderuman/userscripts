@@ -1,7 +1,8 @@
 const userscriptsConfig = {
     slack: {
         token: 'xoxb-your-slack-bot-token-here',
-        channelId: 'C0123456789'
+        kindleDiscountChannelId: 'C0123456789',
+        comicChannelId: 'C0987654321'
     },
     mastodon: {
         accessToken: 'your-mastodon-access-token-here',

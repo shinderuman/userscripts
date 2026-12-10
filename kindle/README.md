@@ -95,6 +95,7 @@ Kindle書籍の価格とポイント条件を満たす場合、視覚的に通�
 
 **設定:**
 [`config.js.example`](../config.js.example) を `config.js` にコピーし、Slack・Mastodonの認証情報を設定します。利用しない通知先は対応する設定を省略できます。
+Kindle の価格・ポイント通知の Slack 送信先は `slack.kindleDiscountChannelId` に設定します。
 
 既存の `config.js` を使う場合は、設定値を保持したまま先頭の `unsafeWindow.GlobalConfig =` を `const userscriptsConfig =` に変更します。
 

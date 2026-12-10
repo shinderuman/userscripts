@@ -65,6 +65,8 @@ userscripts/
 ├── atx/                               # AT-X関連スクリプト
 │   ├── common.js                      # 共通ライブラリ
 │   └── program_time_indicator/        # 番組表 現在時刻ライン
+├── magapoke/                          # マガポケ関連スクリプト
+│   └── ticket_charge_scheduler/       # 作品チケット回復時のSlack投稿予約
 └── aws/                               # AWS関連スクリプト
     ├── README.md                      # AWSスクリプトの詳細説明
     ├── common.js                      # 共通ライブラリ
@@ -85,6 +87,7 @@ userscripts/
 - **Mastodon** (`mastodon/`) - カラム管理・投稿編集・AI投稿ぼかし・UI改善
 - **GitHub** (`github/`) - Gistページでのセール本・新刊チェック用リンク一括開き
 - **AT-X** (`atx/`) - 番組表に現在時刻のインジケーターを表示
+- **マガポケ** (`magapoke/`) - 作品チケットの回復時刻にSlack投稿を予約
 - **AWS** (`aws/`) - CloudWatchダッシュボードのキーボードショートカット
 
 ## 🚀 使用方法
@@ -165,6 +168,10 @@ userscripts/
 ### AT-X (`atx/`)
 
 - **Program Time Indicator**: 週間番組表の現在時刻の時間セルと本日の曜日のヘッダーをハイライト
+
+### マガポケ (`magapoke/`)
+
+- **作品チケット回復予約**: 開いたエピソードページでチャージ中の作品を検出し、回復時刻に作品名とリンクをSlackに予約投稿する
 
 ### AWS (`aws/`)
 

@@ -199,16 +199,18 @@ ${productUrl}
     };
 
     const postToSlack = (message) => {
-        if (!notificationConfig.slack?.token) return;
+        const { token, kindleDiscountChannelId } =
+            notificationConfig.slack ?? {};
+        if (!token || !kindleDiscountChannelId) return;
         GM_xmlhttpRequest({
             method: 'POST',
             url: 'https://slack.com/api/chat.postMessage',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${notificationConfig.slack.token}`
+                Authorization: `Bearer ${token}`
             },
             data: JSON.stringify({
-                channel: notificationConfig.slack.channelId,
+                channel: kindleDiscountChannelId,
                 text: message
             }),
             onload: (response) => {
