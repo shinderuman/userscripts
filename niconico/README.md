@@ -251,6 +251,7 @@ const CONFIG = {
 #### 動画・URL処理
 
 - `extractVideoId(element)`: 動画IDの抽出
+- `getWatchVideoId(pathname)`: 動画の再生ページのパスから動画IDを取得
 
 ```javascript
 const { createSVGButton, showNotification, extractVideoId } =

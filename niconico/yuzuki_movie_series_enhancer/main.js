@@ -1,9 +1,13 @@
 (function () {
     'use strict';
 
+    const { getWatchVideoId } = unsafeWindow.NiconicoCommon;
+
     const GOOGLE_SEARCH_BASE_URL = 'https://www.google.com/search?q=';
 
     const STORAGE_KEY = 'yuzuki_movie_tags';
+    const SERIES_PATH = '/series/351508';
+    const ANCHOR_HREF_ATTRIBUTE = 'data-anchor-href';
 
     const TAG_COLORS = [
         {
@@ -46,7 +50,7 @@
 
     const SELECTORS = {
         H1_VIDEO_TITLE: 'h1.fs_xl.fw_bold',
-        SERIES_LINK: 'a[data-anchor-href="/series/351508"]',
+        SERIES_LINK: `a[${ANCHOR_HREF_ATTRIBUTE}="${SERIES_PATH}"]`,
         SERIES_TITLE: 'h2.NC-MediaObjectTitle, .NC-MediaObjectTitle'
     };
 
@@ -54,11 +58,6 @@
         MOVIE_TAG_BUTTON: 'yuzuki-movie-tag-button',
         MOVIE_TAG_DISPLAY: 'yuzuki-movie-tag-display',
         MOVIE_SEARCH_ENHANCED: 'movieSearchEnhanced'
-    };
-
-    const getVideoId = () => {
-        const urlMatch = window.location.href.match(/(sm\d+)/);
-        return urlMatch ? urlMatch[1] : null;
     };
 
     const getSavedTag = (videoId) => {
@@ -207,42 +206,61 @@
     };
 
     const setupVideoPage = () => {
-        const videoId = getVideoId();
-        if (!videoId) return;
+        let pageUrl = new URL(window.location.href);
+        let renderedTag = { url: null, heading: null, button: null };
+        let hasLoggedInitialization = false;
 
-        const savedTag = getSavedTag(videoId);
+        const syncTagButton = () => {
+            const videoId = getWatchVideoId(pageUrl.pathname);
+            const heading =
+                videoId && document.querySelector(SELECTORS.SERIES_LINK)
+                    ? document.querySelector(SELECTORS.H1_VIDEO_TITLE)
+                    : null;
 
-        const trySetupTagButton = () => {
-            const h1Element = document.querySelector(SELECTORS.H1_VIDEO_TITLE);
-            if (h1Element) {
-                updateVideoPageTag(savedTag, h1Element);
-
-                const existingButton = h1Element.parentElement.querySelector(
-                    `.${CLASS_NAMES.MOVIE_TAG_BUTTON}`
-                );
-                if (existingButton) {
-                    existingButton.remove();
-                }
-
-                const tagButton = createTagButton(videoId, savedTag);
-                h1Element.parentElement.insertBefore(tagButton, h1Element);
-                return true;
+            if (
+                pageUrl === renderedTag.url &&
+                heading === renderedTag.heading &&
+                (!heading || renderedTag.button?.nextElementSibling === heading)
+            ) {
+                return;
             }
-            return false;
+
+            renderedTag.button?.remove();
+            if (renderedTag.heading && renderedTag.heading !== heading) {
+                updateVideoPageTag(null, renderedTag.heading);
+            }
+
+            renderedTag = { url: pageUrl, heading, button: null };
+            if (!heading) return;
+
+            const savedTag = getSavedTag(videoId);
+            updateVideoPageTag(savedTag, heading);
+            renderedTag.button = createTagButton(videoId, savedTag);
+            heading.before(renderedTag.button);
+
+            if (!hasLoggedInitialization) {
+                hasLoggedInitialization = true;
+                console.log(
+                    '🚀 結月さん映画シリーズエンハンサーが初期化されました（動画ページ）'
+                );
+                console.log('💡 動画ページに🏷️タグ機能を追加しました');
+            }
         };
 
-        if (trySetupTagButton()) return;
-
-        const observer = new MutationObserver((mutations, obs) => {
-            if (trySetupTagButton()) {
-                obs.disconnect();
-            }
+        unsafeWindow.navigation.addEventListener('currententrychange', () => {
+            if (pageUrl.href === window.location.href) return;
+            pageUrl = new URL(window.location.href);
+            syncTagButton();
         });
 
+        const observer = new MutationObserver(syncTagButton);
         observer.observe(document.body, {
             childList: true,
-            subtree: true
+            subtree: true,
+            attributeFilter: [ANCHOR_HREF_ATTRIBUTE]
         });
+
+        syncTagButton();
     };
 
     const addSearchIcons = () => {
@@ -277,24 +295,8 @@
 
     const initializeYuzukiMovieSeriesEnhancer = () => {
         if (window.location.href.includes('/watch/')) {
-            const observer = new MutationObserver(() => {
-                const seriesLink = document.querySelector(
-                    SELECTORS.SERIES_LINK
-                );
-                if (seriesLink) {
-                    setupVideoPage();
-                    console.log(
-                        '🚀 結月さん映画シリーズエンハンサーが初期化されました（動画ページ）'
-                    );
-                    console.log('💡 動画ページに🏷️タグ機能を追加しました');
-                    observer.disconnect();
-                }
-            });
-            observer.observe(document.body, {
-                childList: true,
-                subtree: true
-            });
-        } else if (window.location.href.includes('/series/351508')) {
+            setupVideoPage();
+        } else if (window.location.href.includes(SERIES_PATH)) {
             addSearchIcons();
             const observer = new MutationObserver(addSearchIcons);
             observer.observe(document.body, { childList: true, subtree: true });

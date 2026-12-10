@@ -1,6 +1,8 @@
 unsafeWindow.NiconicoCommon = (function () {
     'use strict';
 
+    const WATCH_PATH_PATTERN = /^\/watch\/(sm\d+)\/?$/u;
+
     const showNotification = (title, text, timeout = 3000) => {
         if (typeof GM_notification !== 'undefined') {
             GM_notification({
@@ -86,6 +88,9 @@ unsafeWindow.NiconicoCommon = (function () {
         return match ? match[0] : null;
     };
 
+    const getWatchVideoId = (pathname) =>
+        WATCH_PATH_PATTERN.exec(pathname)?.[1] ?? null;
+
     return {
         showNotification,
         wait,
@@ -95,6 +100,7 @@ unsafeWindow.NiconicoCommon = (function () {
         observeDOM,
         createCanvas,
         applyStyles,
-        extractVideoId
+        extractVideoId,
+        getWatchVideoId
     };
 })();
