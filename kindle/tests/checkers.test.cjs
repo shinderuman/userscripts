@@ -93,6 +93,7 @@ function setup(
         },
         GM_notification: (notification) => notifications.push(notification),
         GM_openInTab: (url) => tabs.push(url),
+        GM_setClipboard: () => {},
         GM_xmlhttpRequest: (request) => {
             requests.push(request.url);
             const response = responses.get(request.url.split('?')[0]);
@@ -843,6 +844,34 @@ test('HighlighterはKindleページの表示情報だけで判定し、商品リ
         assert.match(env.notifications[0].text, /358pt/);
         assert.deepEqual(env.requests, []);
     }
+});
+
+test('Highlighterは共通設定をページへ公開せずSlackとMastodonの投稿に使う', async () => {
+    const env = setup();
+    const slackURL = 'https://slack.com/api/chat.postMessage';
+    const mastodonURL = 'https://your-mastodon-instance.com/api/v1/statuses';
+    env.responses.set(slackURL, ({ headers, data, onload }) => {
+        assert.equal(
+            headers.Authorization,
+            'Bearer xoxb-your-slack-bot-token-here'
+        );
+        assert.equal(JSON.parse(data).channel, 'C0123456789');
+        onload({ status: 200, responseText: '{"ok":true}' });
+    });
+    env.responses.set(mastodonURL, ({ headers, onload }) => {
+        assert.equal(
+            headers.Authorization,
+            'Bearer your-mastodon-access-token-here'
+        );
+        onload({ status: 200, responseText: '{}' });
+    });
+    env.load('../config.js.example');
+    env.load('price_and_point_highlighter/main.js');
+    await new Promise(setImmediate);
+    env.document.querySelector('#nav-logo').click();
+    assert.deepEqual(env.requests, [slackURL, mastodonURL]);
+    assert.equal(env.unsafeWindow.GlobalConfig, undefined);
+    assert.equal(env.unsafeWindow.userscriptsConfig, undefined);
 });
 
 test('Highlighterは旧形式欄の紙価格880円とKindle価格299円の差額で赤くする', async () => {

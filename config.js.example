@@ -1,10 +1,10 @@
-unsafeWindow.GlobalConfig = {
+const userscriptsConfig = {
     slack: {
-        token: "xoxb-your-slack-bot-token-here",
-        channelId: "C0123456789"
+        token: 'xoxb-your-slack-bot-token-here',
+        channelId: 'C0123456789'
     },
     mastodon: {
-        accessToken: "your-mastodon-access-token-here",
-        apiEndpoint: "https://your-mastodon-instance.com/api/v1/statuses"
+        accessToken: 'your-mastodon-access-token-here',
+        apiEndpoint: 'https://your-mastodon-instance.com/api/v1/statuses'
     }
 };

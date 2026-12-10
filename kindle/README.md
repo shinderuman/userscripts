@@ -94,22 +94,9 @@ Kindle書籍の価格とポイント条件を満たす場合、視覚的に通�
 - 外部設定ファイル対応（config.js）
 
 **設定:**
-`config.js`ファイルを作成してSlack・Mastodonの認証情報を設定:
+[`config.js.example`](../config.js.example) を `config.js` にコピーし、Slack・Mastodonの認証情報を設定します。利用しない通知先は対応する設定を省略できます。
 
-```javascript
-// 共通設定ファイル
-unsafeWindow.GlobalConfig = {
-    // コメントアウトしている場合は通知しない
-    // slack: {
-    //     token: "xoxb-your-slack-bot-token",
-    //     channelId: "C0123456789"
-    // },
-    mastodon: {
-        accessToken: 'your-mastodon-access-token',
-        apiEndpoint: 'https://your-instance.com/api/v1/statuses'
-    }
-};
-```
+既存の `config.js` を使う場合は、設定値を保持したまま先頭の `unsafeWindow.GlobalConfig =` を `const userscriptsConfig =` に変更します。
 
 - 複数ページの一括処理（最大20ページ）
 - 価格順ソート表示

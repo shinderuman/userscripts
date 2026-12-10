@@ -1,3 +1,4 @@
+/* global userscriptsConfig */
 (function () {
     'use strict';
 
@@ -15,7 +16,8 @@
         evaluateSaleConditions
     } = unsafeWindow.KindleCommon;
 
-    const globalConfig = unsafeWindow.GlobalConfig || {};
+    const notificationConfig =
+        typeof userscriptsConfig === 'undefined' ? {} : userscriptsConfig;
 
     const CONFIG = {
         ...COMMON_CONFIG,
@@ -197,16 +199,16 @@ ${productUrl}
     };
 
     const postToSlack = (message) => {
-        if (!globalConfig.slack?.token) return;
+        if (!notificationConfig.slack?.token) return;
         GM_xmlhttpRequest({
             method: 'POST',
             url: 'https://slack.com/api/chat.postMessage',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${globalConfig.slack.token}`
+                Authorization: `Bearer ${notificationConfig.slack.token}`
             },
             data: JSON.stringify({
-                channel: globalConfig.slack.channelId,
+                channel: notificationConfig.slack.channelId,
                 text: message
             }),
             onload: (response) => {
@@ -222,12 +224,12 @@ ${productUrl}
     };
 
     const postToMastodon = (status) => {
-        if (!globalConfig.mastodon?.accessToken) return;
+        if (!notificationConfig.mastodon?.accessToken) return;
         GM_xmlhttpRequest({
             method: 'POST',
-            url: globalConfig.mastodon.apiEndpoint,
+            url: notificationConfig.mastodon.apiEndpoint,
             headers: {
-                Authorization: `Bearer ${globalConfig.mastodon.accessToken}`,
+                Authorization: `Bearer ${notificationConfig.mastodon.accessToken}`,
                 'Content-Type': 'application/json'
             },
             data: JSON.stringify({
