@@ -2,7 +2,7 @@
     'use strict';
 
     const CONFIG = {
-        TARGET_SELECTOR: '#header > div > p'
+        TARGET_SELECTOR: 'div.h-dvh.overflow-hidden h2'
     };
 
     const changePlayerTitle = () => {
@@ -19,20 +19,17 @@
             return;
         }
 
-        const titleElement = document.querySelector(CONFIG.TARGET_SELECTOR);
-        if (!titleElement) {
-            return;
-        }
-
         const observer = new MutationObserver(() => {
             if (changePlayerTitle()) {
                 observer.disconnect();
             }
         });
 
-        observer.observe(titleElement, {
+        observer.observe(document, {
+            subtree: true,
+            childList: true,
             characterData: true,
-            childList: true
+            attributeFilter: ['class']
         });
     };
 
