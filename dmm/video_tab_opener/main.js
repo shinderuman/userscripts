@@ -1,37 +1,20 @@
 (function () {
     'use strict';
 
-    const {
-        observeDOM,
-        modifyLink,
-        extractUrlFromOnclick,
-        markAsProcessed,
-        isProcessed
-    } = unsafeWindow.DMMCommon;
-
     const CONFIG = {
-        LINK_SELECTOR: 'a[href^="javascript:void(0)"][onclick*="window.open"]'
-    };
-
-    const processLinks = () => {
-        const links = document.querySelectorAll(CONFIG.LINK_SELECTOR);
-
-        links.forEach((link) => {
-            if (isProcessed(link)) return;
-
-            markAsProcessed(link);
-
-            const onclick = link.getAttribute('onclick');
-            const url = extractUrlFromOnclick(onclick);
-
-            if (url) {
-                modifyLink(link, url);
-            }
-        });
+        PLAYER_URL: /^https:\/\/video\.dmm\.co\.jp\/player\/\?/
     };
 
     const initializePlayerOpenTab = () => {
-        observeDOM(processLinks);
+        const open = unsafeWindow.open.bind(unsafeWindow);
+        unsafeWindow.open = (...args) => {
+            if (CONFIG.PLAYER_URL.test(args[0])) {
+                args.splice(1, 2, '_blank');
+            }
+
+            return open(...args);
+        };
+
         console.log('🚀 DMM Player Open Tab が初期化されました');
         console.log('💡 DMM動画を新しいタブで開くように変更します');
     };
