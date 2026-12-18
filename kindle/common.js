@@ -18,7 +18,10 @@ unsafeWindow.KindleCommon = (function () {
         couponLabel: '.couponLabelText',
         couponTilePrice:
             '#combinedBuyBox .ct-coupon-tile .ct-coupon-tile-price-content',
-        kindlePrice: '#combinedBuyBox .apex-pricetopay-accessibility-label',
+        kindlePrice: [
+            '#combinedBuyBox .apex-pricetopay-accessibility-label',
+            '#combinedBuyBox #Ebooks-desktop-KINDLE_ALC-prices-kindlePrice #kindle-price'
+        ].join(', '),
         points: '#Ebooks-desktop-KINDLE_ALC-prices #aip-buybox-display-text'
     };
 

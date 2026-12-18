@@ -44,6 +44,29 @@ test('商品解析は通信・現在のページに依存せず、引数のHTML�
     assert.equal(info.paperPrice, 0, '別ページの紙価格は解析中に取得しない');
 });
 
+test('旧購入欄のKindle価格とポイントを取得できる', () => {
+    const { extractAmazonProductInfo } = loadCommon();
+    const doc = parse(`
+        <div id="combinedBuyBox">
+            <table id="Ebooks-desktop-KINDLE_ALC-prices">
+                <tr id="Ebooks-desktop-KINDLE_ALC-prices-basisPrice">
+                    <td>紙の本の価格：</td><td id="basis-price">￥792</td>
+                </tr>
+                <tr id="Ebooks-desktop-KINDLE_ALC-prices-kindlePrice">
+                    <td>Kindle 価格:</td>
+                    <td id="kindle-price-column"><span id="kindle-price">￥713</span></td>
+                </tr>
+                <tr id="Ebooks-desktop-KINDLE_ALC-prices">
+                    <td><span id="aip-buybox-display-text">+7 pt (1%)</span></td>
+                </tr>
+            </table>
+        </div>
+    `);
+    const info = extractAmazonProductInfo(doc);
+    assert.equal(info.kindlePrice, 713);
+    assert.equal(info.points, 7);
+});
+
 test('4049723255のMedia Matrix表示を紙あり・Kindleなしと判定する', () => {
     const common = loadCommon();
     const doc = parse(fixture('paper-media-matrix.html'));
