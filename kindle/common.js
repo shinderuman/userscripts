@@ -15,6 +15,9 @@ unsafeWindow.KindleCommon = (function () {
         paperPrice:
             '#corePriceDisplay_desktop_feature_div #apex-pricetopay-accessibility-label',
         couponBadge: 'i.a-icon.a-icon-addon.newCouponBadge',
+        couponLabel: '.couponLabelText',
+        couponTilePrice:
+            '#combinedBuyBox .ct-coupon-tile .ct-coupon-tile-price-content',
         kindlePrice: '#combinedBuyBox .apex-pricetopay-accessibility-label',
         points: '#Ebooks-desktop-KINDLE_ALC-prices #aip-buybox-display-text'
     };
@@ -635,6 +638,22 @@ unsafeWindow.KindleCommon = (function () {
         }
     };
 
+    const extractCouponInfo = (doc) => {
+        const couponTileText = getElementText(
+            doc.querySelector(COMMON_SELECTORS.couponTilePrice)
+        );
+        if (couponTileText) {
+            return { hasCoupon: true, couponText: couponTileText };
+        }
+
+        const badge = doc.querySelector(COMMON_SELECTORS.couponBadge);
+        const label = doc.querySelector(COMMON_SELECTORS.couponLabel);
+        return {
+            hasCoupon: getElementText(badge).includes('クーポン:'),
+            couponText: label?.firstChild?.textContent?.trim() ?? ''
+        };
+    };
+
     const extractAmazonProductInfo = (doc, url = '') => {
         const title = getElementText(doc.querySelector(COMMON_SELECTORS.title));
         const points = getElementValue(
@@ -661,7 +680,6 @@ unsafeWindow.KindleCommon = (function () {
                       COMMON_PATTERNS.PRICE
                   )
                 : formats.paper?.price || 0;
-        const couponBadge = doc.querySelector(COMMON_SELECTORS.couponBadge);
         return {
             title,
             asin,
@@ -673,11 +691,7 @@ unsafeWindow.KindleCommon = (function () {
             paperBookAvailable: !!formats.paper,
             kindleBookAvailable: !!formats.kindle,
             releaseDate: extractReleaseDate(doc),
-            hasCoupon: couponBadge?.textContent?.includes('クーポン:') || false,
-            couponText:
-                doc
-                    .querySelector('.couponLabelText')
-                    ?.firstChild?.textContent?.trim() || ''
+            ...extractCouponInfo(doc)
         };
     };
 

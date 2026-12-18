@@ -99,6 +99,31 @@ test('クーポン情報は商品解析から取得できる', () => {
     assert.equal(info.couponText, '10%OFF');
 });
 
+test('新形式のクーポン欄から未適用・適用済みの割引を取得できる', () => {
+    const { extractAmazonProductInfo, evaluateSaleConditions } = loadCommon();
+    for (const [state, label] of [
+        ['unclaimed', 'クーポン'],
+        ['claimed', 'クーポン適用済み']
+    ]) {
+        const doc = parse(`
+            <div id="combinedBuyBox">
+                <div class="ct-coupon-tile ${state}">
+                    <span class="ct-coupon-tile-text-content">
+                        <span>${label}</span>
+                        <span class="ct-coupon-tile-price-content">
+                            <span class="a-size-base a-text-normal"> 32%OFF </span>
+                        </span>
+                    </span>
+                </div>
+            </div>
+        `);
+        const info = extractAmazonProductInfo(doc);
+        assert.equal(info.hasCoupon, true);
+        assert.equal(info.couponText, '32%OFF');
+        assert.equal(evaluateSaleConditions(info), '✅クーポンあり');
+    }
+});
+
 test('検索結果の解析はタイトル・絶対URL・ASIN・著者情報を返す', () => {
     const common = loadCommon();
     const books = common.extractAmazonSearchBooks(
