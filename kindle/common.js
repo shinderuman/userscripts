@@ -22,6 +22,8 @@ unsafeWindow.KindleCommon = (function () {
             '#combinedBuyBox .apex-pricetopay-accessibility-label',
             '#combinedBuyBox #Ebooks-desktop-KINDLE_ALC-prices-kindlePrice #kindle-price'
         ].join(', '),
+        pastPrice:
+            '#kindleALCAccordion_desktop_price_content .apex-basisprice-offscreen-label',
         points: '#Ebooks-desktop-KINDLE_ALC-prices #aip-buybox-display-text'
     };
 
@@ -50,7 +52,8 @@ unsafeWindow.KindleCommon = (function () {
 
     const COMMON_PATTERNS = {
         POINTS: /([\d,]+)\s*(?:pt|ポイント)/i,
-        PRICE: /[￥¥]\s*([\d,]+)/
+        PRICE: /[￥¥]\s*([\d,]+)/,
+        PAST_PRICE: /^過去価格:\s*[￥¥]\s*([\d,]+)$/
     };
 
     const COMMON_CONFIG = {
@@ -683,11 +686,17 @@ unsafeWindow.KindleCommon = (function () {
                       COMMON_PATTERNS.PRICE
                   )
                 : formats.paper?.price || 0;
+        const pastPrice = getElementValue(
+            doc,
+            COMMON_SELECTORS.pastPrice,
+            COMMON_PATTERNS.PAST_PRICE
+        );
         return {
             title,
             asin,
             points,
             kindlePrice,
+            pastPrice,
             kindleAsin: formats.kindle?.asin || null,
             paperAsin,
             paperPrice,
@@ -705,14 +714,21 @@ unsafeWindow.KindleCommon = (function () {
         )
             return productInfo;
         // 紙ページのKindle形式欄には価格のみがあり、Kindleの獲得ポイントはない。
-        const { points, kindlePrice, hasCoupon, couponText } =
+        const { points, kindlePrice, pastPrice, hasCoupon, couponText } =
             await fetchPageInfo(
                 `https://www.amazon.co.jp/dp/${productInfo.kindleAsin}`,
                 extractAmazonProductInfo,
                 productInfo.title,
                 runRequest
             );
-        return { ...productInfo, points, kindlePrice, hasCoupon, couponText };
+        return {
+            ...productInfo,
+            points,
+            kindlePrice,
+            pastPrice,
+            hasCoupon,
+            couponText
+        };
     };
 
     const fetchAmazonProductInfo = async (
@@ -974,7 +990,7 @@ unsafeWindow.KindleCommon = (function () {
     };
 
     const evaluateSaleConditions = (productInfo) => {
-        const { points, kindlePrice, paperPrice, hasCoupon, title } =
+        const { points, kindlePrice, paperPrice, pastPrice, hasCoupon, title } =
             productInfo;
         const conditions = [];
         if (hasCoupon) {
@@ -993,6 +1009,12 @@ unsafeWindow.KindleCommon = (function () {
         }
         if (shouldAddPriceDifference(paperPrice, kindlePrice, title)) {
             conditions.push(`✅価格差 ${paperPrice - kindlePrice}円`);
+        }
+        if (
+            kindlePrice > 0 &&
+            pastPrice - kindlePrice >= COMMON_CONFIG.POINT_THRESHOLD
+        ) {
+            conditions.push(`✅過去価格差 ${pastPrice - kindlePrice}円`);
         }
         return conditions.length > 0 ? conditions.join(' ') : null;
     };

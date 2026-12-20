@@ -600,6 +600,44 @@ test('Sale Checkerは取得した358ポイントでセール通知を出す', as
     assert.deepEqual(env.tabs, [productURL]);
 });
 
+test('Sale CheckerとHighlighterはB0HD6KC7MXの過去価格からの値下げを検出する', async () => {
+    const url = 'https://www.amazon.co.jp/dp/B0HD6KC7MX';
+    const html = `
+        <input id="ASIN" value="B0HD6KC7MX">
+        <div id="combinedBuyBox">
+            <div id="kindleALCAccordion_desktop_price_content">
+                <span class="apex-pricetopay-accessibility-label">61パーセントの割引で￥299</span>
+                <span class="apex-basisprice-offscreen-label">過去価格: ￥759</span>
+                <div id="Ebooks-desktop-KINDLE_ALC-prices">
+                    <span id="aip-buybox-display-text">+3 pt (1%)</span>
+                </div>
+            </div>
+        </div>
+    `;
+    const env = setup(html);
+    env.window.location.href = url;
+    env.load('price_and_point_highlighter/main.js');
+    await flushRequests();
+    assert.equal(
+        env.document.querySelector('#nav-belt').style.backgroundColor,
+        '#ff0000'
+    );
+    assert.equal(env.notifications[0].text, '✅過去価格差 460円');
+    assert.deepEqual(env.requests, []);
+
+    const booksURL = env.common.COMMON_CONFIG.UNPROCESSED_BOOKS_URL;
+    env.responses.set(booksURL, [{ URL: url, Title: '登録タイトル' }]);
+    env.responses.set(url, html);
+    env.load('sale_checker/main.js');
+    await env.unsafeWindow.checkWishlistSales();
+    assert.match(env.notifications[1].title, /1件のセール/);
+    assert.ok(env.logs.some((log) => log.includes('✅過去価格差 460円')));
+    assert.deepEqual(
+        env.requests.map((requestURL) => requestURL.split('?')[0]),
+        [booksURL, url]
+    );
+});
+
 test('Paper to Kindle Checkerは紙ページの両形式を検出する', async () => {
     const env = setup();
     const paperURL = 'https://www.amazon.co.jp/dp/4088931939';

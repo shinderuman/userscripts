@@ -67,6 +67,35 @@ test('旧購入欄のKindle価格とポイントを取得できる', () => {
     assert.equal(info.points, 7);
 });
 
+test('Kindleの過去価格による値下げを判定し、紙の本の価格と区別する', () => {
+    const { extractAmazonProductInfo, evaluateSaleConditions, COMMON_CONFIG } =
+        loadCommon();
+    const doc = parse(`
+        <div id="combinedBuyBox">
+            <div id="kindleALCAccordion_desktop_price_content">
+                <span class="apex-pricetopay-accessibility-label">61パーセントの割引で￥299</span>
+                <span class="apex-basisprice-offscreen-label">過去価格: ￥759</span>
+            </div>
+        </div>
+    `);
+    const info = extractAmazonProductInfo(doc);
+    assert.equal(info.pastPrice, 759);
+    assert.equal(evaluateSaleConditions(info), '✅過去価格差 460円');
+    assert.equal(
+        evaluateSaleConditions({
+            ...info,
+            pastPrice: info.kindlePrice + COMMON_CONFIG.POINT_THRESHOLD - 1
+        }),
+        null
+    );
+    assert.equal(evaluateSaleConditions({ ...info, kindlePrice: 0 }), null);
+    doc.querySelector('.apex-basisprice-offscreen-label').textContent =
+        '紙の本の価格： ￥759';
+    const paperPriceInfo = extractAmazonProductInfo(doc);
+    assert.equal(paperPriceInfo.pastPrice, 0);
+    assert.equal(evaluateSaleConditions(paperPriceInfo), null);
+});
+
 test('4049723255のMedia Matrix表示を紙あり・Kindleなしと判定する', () => {
     const common = loadCommon();
     const doc = parse(fixture('paper-media-matrix.html'));

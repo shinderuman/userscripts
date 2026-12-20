@@ -61,6 +61,7 @@
                                 title: productInfo.title || bookInfo.Title,
                                 points: productInfo.points,
                                 kindlePrice: productInfo.kindlePrice,
+                                pastPrice: productInfo.pastPrice,
                                 paperPrice: productInfo.paperPrice,
                                 hasCoupon: productInfo.hasCoupon,
                                 cleanUrl
