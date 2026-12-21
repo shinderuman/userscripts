@@ -59,7 +59,8 @@ userscripts/
 │   └── ai_post_blur_toggle/           # AI投稿ぼかし切り替え
 ├── github/                            # GitHub関連スクリプト
 │   ├── README.md                      # GitHubスクリプトの詳細説明
-│   ├── common.js                      # 共通ライブラリ
+│   ├── gist_ui.js                     # GistのUI生成
+│   ├── gist_link_dates.js             # 日付解析とリンク選定
 │   ├── sale_wishlist_opener/          # セールウィッシュリストオープナー
 │   └── new_release_checker/           # 新刊リリースチェッカー
 ├── atx/                               # AT-X関連スクリプト
@@ -184,7 +185,7 @@ userscripts/
 ### アーキテクチャ
 
 - **サービス別分離**: 各サービス毎にディレクトリを分割
-- **モジュラー設計**: 共通機能は各サービスの`common.js`に集約
+- **モジュラー設計**: 共有機能はサービス内の用途別モジュールに分離
 - **分離された責任**: 各スクリプトは特定の機能に特化
 - **再利用可能**: 共通ライブラリによる効率的な開発
 
@@ -193,12 +194,12 @@ userscripts/
 - `[service]/`: サービス別ディレクトリ
 - `main.js`: スクリプトのメインロジック
 - `wrapper.js`: Tampermonkey用のUserScriptヘッダー
-- `common.js`: サービス内で共有される汎用機能
+- 共有モジュール: サービス内で再利用される機能を用途別に実装
 
 ### 新しいサービスの追加
 
 1. 新しいサービス用ディレクトリを作成
-2. `common.js`でサービス固有の共通機能を実装
+2. サービス内で共有する機能を用途別のモジュールに実装
 3. 各機能毎に`main.js`と`wrapper.js`を作成
 4. サービス用`README.md`で詳細を説明
 
